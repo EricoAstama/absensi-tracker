@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { displaySlotStatus, getSlotStatusForMinutes, statusBadgeClass } from "./attendance";
+import { displaySlotStatus, getSlotStatusForMinutes, statusBadgeClass, statusLabel } from "./attendance";
 
 describe("attendance status", () => {
   it("uses 12:00 as the lunch break target", () => {
     expect(getSlotStatusForMinutes(2, 719)).toBe("early_out");
     expect(getSlotStatusForMinutes(2, 720)).toBe("on_time");
+    expect(statusLabel(displaySlotStatus(2, "2026-11-16T04:59:00Z", "early_out"))).toBe("Istirahat lebih awal");
   });
 
   it("marks departure after 16:30 as overtime", () => {

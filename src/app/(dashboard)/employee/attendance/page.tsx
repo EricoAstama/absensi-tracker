@@ -5,6 +5,7 @@ import { slots } from "@/lib/attendance";
 import { getSessionProfile } from "@/lib/auth";
 import { formatTime, jakartaDate } from "@/lib/date-time";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { leaveTypeLabel, type LeaveType } from "@/lib/leave";
 
 export default async function Attendance() {
   const session = await getSessionProfile();
@@ -15,11 +16,15 @@ export default async function Attendance() {
     .eq("user_id", session!.user.id)
     .eq("date", jakartaDate())
     .maybeSingle();
+  const today = jakartaDate();
+  const { data: approvedLeave } = await supabase.from("leave_requests")
+    .select("type").eq("user_id", session!.user.id).eq("status", "approved")
+    .lte("start_date", today).gte("end_date", today).limit(1).maybeSingle();
 
   const row = attendance as Record<string, string | null> | null;
   return <>
     <Topbar eyebrow="Presensi" title="Ambil selfie & lokasi"/>
-    <AttendanceFlow initialAttendance={attendance || {}}/>
+    {approvedLeave ? <div className="panel p-6 text-sm text-[#176b49] font-bold" role="status">{leaveTypeLabel[approvedLeave.type as LeaveType]} telah disetujui untuk hari ini. Anda tidak perlu presensi.</div> : <AttendanceFlow initialAttendance={attendance || {}}/>}
     <section className="panel p-5 mt-5">
       <h2 className="font-extrabold">Bukti selfie hari ini</h2>
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">

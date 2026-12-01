@@ -6,6 +6,7 @@ import { exportDates } from "@/lib/export-period";
 import { fetchAll } from "@/lib/fetch-all";
 import { jakartaDate } from "@/lib/date-time";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { leaveTypeLabel, type LeaveRequest } from "@/lib/leave";
 
 export async function GET(request: Request) {
   const session = await getSessionProfile();
@@ -17,17 +18,24 @@ export async function GET(request: Request) {
   try { dates = exportDates(date, url.searchParams.get("period") ?? "day"); }
   catch { return NextResponse.json({ error: "Tanggal atau periode ekspor tidak valid" }, { status: 400 }); }
   const supabase = await createServerSupabaseClient();
-  let employees, attendances;
+  let employees, attendances, leaves;
   try {
-    [employees, attendances] = await Promise.all([
+    [employees, attendances, leaves] = await Promise.all([
       fetchAll((from, to) => supabase.from("profiles").select("id,full_name").eq("role", "employee").order("full_name").order("id").range(from, to)),
       fetchAll((from, to) => supabase.from("attendances").select("user_id,date,slot_1_time,slot_1_status,slot_2_time,slot_2_status,slot_3_time,slot_3_status,slot_4_time,slot_4_status").gte("date", dates[0]).lte("date", date).order("date").order("user_id").range(from, to)),
+      fetchAll((from, to) => supabase.from("leave_requests").select("user_id,type,status,start_date,end_date,reason").lte("start_date", date).gte("end_date", dates[0]).order("start_date").order("user_id").range(from, to)),
     ]);
   } catch {
     return NextResponse.json({ error: "Gagal mengambil laporan" }, { status: 500 });
   }
-  const rows = attendanceExportRows(employees, attendances, dates);
-  const buffer = await createAttendanceWorkbook(rows);
+  const rows = attendanceExportRows(employees, attendances, dates, leaves as LeaveRequest[]);
+  const names = new Map(employees.map(employee => [employee.id, employee.full_name]));
+  const leaveRows = (leaves as LeaveRequest[]).map(leave => ({
+    name: names.get(leave.user_id) || "Pekerja", type: leaveTypeLabel[leave.type],
+    start_date: leave.start_date, end_date: leave.end_date,
+    status: ({ pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak" })[leave.status], reason: leave.reason,
+  }));
+  const buffer = await createAttendanceWorkbook(rows, leaveRows);
   const filenameDate = dates.length === 1 ? date : `${dates[0]}_${date}`;
   return new Response(buffer, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="laporan-absensi-${filenameDate}.xlsx"`, "Cache-Control": "private, no-store" } });
 }

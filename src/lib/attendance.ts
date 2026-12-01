@@ -1,7 +1,7 @@
 import { jakartaMinutes } from "./date-time";
 
 export type SlotNumber = 1 | 2 | 3 | 4;
-export type SlotStatus = "on_time" | "late" | "early_out" | "overtime" | "absent";
+export type SlotStatus = "on_time" | "late" | "early_out" | "early_break" | "overtime" | "absent";
 
 export const slots = [
   { id: 1, name: "Masuk pagi", target: "07:30", window: "00:00–09:30", icon: "sunrise" },
@@ -30,16 +30,17 @@ export function getSlotStatus(slot: SlotNumber, date = new Date()): SlotStatus {
 }
 
 export function displaySlotStatus(slot: SlotNumber, time: string | null | undefined, status: SlotStatus | null | undefined): SlotStatus {
+  if (slot === 2 && status === "early_out") return "early_break";
   if (slot === 4 && time && status === "on_time" && jakartaMinutes(new Date(time)) > 990) return "overtime";
   return status || "on_time";
 }
 
 export function statusLabel(status: SlotStatus) {
-  return ({ on_time: "Tepat waktu", late: "Terlambat", early_out: "Pulang awal", overtime: "Overtime", absent: "Belum hadir" })[status];
+  return ({ on_time: "Tepat waktu", late: "Terlambat", early_out: "Pulang awal", early_break: "Istirahat lebih awal", overtime: "Overtime", absent: "Belum hadir" })[status];
 }
 
 export function statusBadgeClass(status: SlotStatus) {
-  if (status === "late" || status === "early_out") return "bg-red-50 text-red-700";
+  if (status === "late" || status === "early_out" || status === "early_break") return "bg-red-50 text-red-700";
   if (status === "overtime") return "bg-blue-50 text-blue-700";
   if (status === "absent") return "bg-gray-100 text-gray-600";
   return "bg-[#e5f7ed] text-[#176b49]";
