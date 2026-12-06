@@ -6,7 +6,7 @@ import { exportDates } from "@/lib/export-period";
 import { fetchAll } from "@/lib/fetch-all";
 import { jakartaDate } from "@/lib/date-time";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { leaveTypeLabel, type LeaveRequest } from "@/lib/leave";
+import { leaveDurationLabel, leaveTypeLabel, type LeaveRequest } from "@/lib/leave";
 
 export async function GET(request: Request) {
   const session = await getSessionProfile();
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     [employees, attendances, leaves] = await Promise.all([
       fetchAll((from, to) => supabase.from("profiles").select("id,full_name").eq("role", "employee").order("full_name").order("id").range(from, to)),
       fetchAll((from, to) => supabase.from("attendances").select("user_id,date,slot_1_time,slot_1_status,slot_2_time,slot_2_status,slot_3_time,slot_3_status,slot_4_time,slot_4_status").gte("date", dates[0]).lte("date", date).order("date").order("user_id").range(from, to)),
-      fetchAll((from, to) => supabase.from("leave_requests").select("user_id,type,status,start_date,end_date,reason").lte("start_date", date).gte("end_date", dates[0]).order("start_date").order("user_id").range(from, to)),
+      fetchAll((from, to) => supabase.from("leave_requests").select("user_id,type,status,start_date,end_date,reason,duration,session").lte("start_date", date).gte("end_date", dates[0]).order("start_date").order("user_id").range(from, to)),
     ]);
   } catch {
     return NextResponse.json({ error: "Gagal mengambil laporan" }, { status: 500 });
@@ -32,6 +32,7 @@ export async function GET(request: Request) {
   const names = new Map(employees.map(employee => [employee.id, employee.full_name]));
   const leaveRows = (leaves as LeaveRequest[]).map(leave => ({
     name: names.get(leave.user_id) || "Pekerja", type: leaveTypeLabel[leave.type],
+    duration: leaveDurationLabel(leave.duration, leave.session), session: leave.duration === "half_day" ? (leave.session === "morning" ? "Pagi" : "Siang") : "—",
     start_date: leave.start_date, end_date: leave.end_date,
     status: ({ pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak" })[leave.status], reason: leave.reason,
   }));
