@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { attendanceExportRows, createAttendanceWorkbook } from "./export-xlsx";
 import { exportDates } from "./export-period";
 import { approvedLeaveForDate, type LeaveRequest } from "./leave";
-describe("XLSX export",()=>{it("creates a readable workbook with a department column",async()=>{const output=await createAttendanceWorkbook([{name:"User Test",department:"Mailroom",date:"2026-11-05",s1:"07:20",st1:"on_time",s2:"",st2:"absent",s3:"",st3:"absent",s4:"",st4:"absent"}]);expect(output.subarray(0,2).toString()).toBe("PK");const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);const sheet=workbook.getWorksheet("Kehadiran");expect(sheet?.columnCount).toBe(11);expect(sheet?.getCell("A2").value).toBe("User Test");expect(sheet?.getCell("B2").value).toBe("Mailroom");expect(sheet?.autoFilter).toBe("A1:K1")})});
+describe("XLSX export",()=>{it("includes department and summary columns",async()=>{const output=await createAttendanceWorkbook([{name:"User Test",department:"Mailroom",date:"2026-11-05",s1:"07:20",st1:"on_time",s2:"",st2:"absent",s3:"",st3:"absent",s4:"",st4:"absent"}]);expect(output.subarray(0,2).toString()).toBe("PK");const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);const sheet=workbook.getWorksheet("Kehadiran");expect(sheet?.columnCount).toBe(15);expect(sheet?.getCell("A2").value).toBe("User Test");expect(sheet?.getCell("B2").value).toBe("Mailroom");expect(sheet?.getCell("L1").value).toBe("Porsi Hadir");expect(sheet?.autoFilter).toBe("A1:O1")})});
 
 describe("period export", () => {
   it.each([ ["day", 1], ["week", 7], ["month", 30] ] as const)("writes every employee and date for %s", async (period, days) => {
@@ -66,6 +66,16 @@ describe("approved leave in Excel", () => {
     expect(sheet?.getCell("B2").value).toBe("Pusat Arsip");
     expect(sheet?.getCell("C2").value).toBe("Cuti");
     expect(sheet?.getCell("F2").value).toBe("Disetujui");
-    expect(sheet?.autoFilter).toBe("A1:G1");
+    expect(sheet?.autoFilter).toBe("A1:I1");
+  });
+  it("exports half-day duration, session, and weighted daily summary", async () => {
+    const halfDay: LeaveRequest = { user_id: "a", type: "permission", status: "approved", start_date: "2026-11-19", end_date: "2026-11-19", reason: "Urusan", duration: "half_day", session: "morning" };
+    const rows = attendanceExportRows([{ id: "a", full_name: "A" }], [{ user_id: "a", date: "2026-11-19", slot_3_time: "2026-11-19T06:00:00Z", slot_4_time: "2026-11-19T10:00:00Z" }], ["2026-11-19"], [halfDay]);
+    expect(rows[0]).toMatchObject({ present_portion: 0.5, leave_portion: 0.5, daily_status: "partial_present", st1: "Izin", st3: "on_time" });
+    const output = await createAttendanceWorkbook([], [{ name: "A", department: "Head Office", type: "Izin", duration: "Half-Day", session: "Pagi", start_date: "2026-11-19", end_date: "2026-11-19", status: "Disetujui", reason: "Urusan" }]);
+    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);
+    const sheet = workbook.getWorksheet("Izin & Cuti")!;
+    expect(sheet.getCell("H2").value).toBe("Half-Day");
+    expect(sheet.getCell("I2").value).toBe("Pagi");
   });
 });

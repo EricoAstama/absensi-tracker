@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Paperclip, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { validateLeavePeriod, type LeaveDuration } from "@/lib/leave";
 
 type Coordinates = { latitude: number; longitude: number; accuracy: number };
 const typeLabel: Record<string, string> = { sick: "Sakit", leave: "Cuti", permission: "Izin" };
@@ -111,6 +112,9 @@ async function addWatermark(file: File, details: {
 
 export function LeaveForm({ employeeName }: { employeeName: string }) {
   const router = useRouter();
+  const [duration, setDuration] = useState<LeaveDuration>("full_day");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [sent, setSent] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -165,8 +169,9 @@ export function LeaveForm({ employeeName }: { employeeName: string }) {
       setError("Pilih jenis pengajuan.");
       return;
     }
-    if (end < start) {
-      setError("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
+    const period = validateLeavePeriod({ start_date: start, end_date: end, duration: data.get("duration"), session: data.get("session") });
+    if (period.error) {
+      setError(period.error);
       return;
     }
     if (reason.length < 10 || reason.length > 500) {
@@ -195,14 +200,18 @@ export function LeaveForm({ employeeName }: { employeeName: string }) {
       const { error: saveError } = await supabase.from("leave_requests").insert({
         user_id: user.id,
         type,
-        start_date: start,
-        end_date: end,
+        ...period.data,
         reason,
         attachment_url: attachmentUrl,
         status: "pending",
       });
-      if (saveError) throw saveError;
+      if (saveError) throw new Error(saveError.code === "23P01"
+        ? "Tanggal atau sesi pengajuan bertumpang tindih dengan pengajuan Pending atau Approved."
+        : saveError.message);
       form.reset();
+      setDuration("full_day");
+      setStartDate("");
+      setEndDate("");
       setPhoto(null);
       setSent(true);
       router.refresh();
@@ -217,7 +226,32 @@ export function LeaveForm({ employeeName }: { employeeName: string }) {
 
   return <form className="panel p-5 sm:p-6 space-y-5" onSubmit={submit} noValidate>
     <div><label htmlFor="leave-type" className="label">Jenis pengajuan</label><select id="leave-type" name="type" className="field mt-2" required><option value="">Pilih jenis</option><option value="sick">Sakit</option><option value="leave">Cuti</option><option value="permission">Izin</option></select></div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0"><div className="min-w-0"><label htmlFor="start-date" className="label">Tanggal mulai</label><input id="start-date" name="start_date" className="field date-field mt-2" type="date" required /></div><div className="min-w-0"><label htmlFor="end-date" className="label">Tanggal selesai</label><input id="end-date" name="end_date" className="field date-field mt-2" type="date" required /></div></div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label htmlFor="duration" className="label">Durasi</label>
+        <select id="duration" name="duration" className="field mt-2" required value={duration}
+          onChange={event => setDuration(event.target.value as LeaveDuration)}>
+          <option value="full_day">Full-Day</option><option value="half_day">Half-Day</option>
+        </select>
+      </div>
+      {duration === "half_day" && <div>
+        <label htmlFor="session" className="label">Sesi</label>
+        <select id="session" name="session" className="field mt-2" required defaultValue="">
+          <option value="">Pilih sesi</option><option value="morning">Pagi</option><option value="afternoon">Siang</option>
+        </select>
+      </div>}
+    </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
+      <div className="min-w-0"><label htmlFor="start-date" className="label">Tanggal mulai</label>
+        <input id="start-date" name="start_date" className="field date-field mt-2" type="date" required
+          value={startDate} onChange={event => setStartDate(event.target.value)} />
+      </div>
+      <div className="min-w-0"><label htmlFor="end-date" className="label">Tanggal selesai</label>
+        <input id="end-date" name="end_date" className="field date-field mt-2" type="date" required
+          min={startDate} readOnly={duration === "half_day"} value={duration === "half_day" ? startDate : endDate}
+          onChange={event => setEndDate(event.target.value)} />
+      </div>
+    </div>
     <div><label htmlFor="reason" className="label">Alasan wajib</label><textarea id="reason" name="reason" className="field mt-2 min-h-28" minLength={10} maxLength={500} placeholder="Jelaskan kebutuhan pengajuanmu (10–500 karakter)" required /></div>
     <div>
       <label className="btn btn-secondary w-full"><Paperclip size={16} />{photo ? "Ganti foto" : "Lampirkan foto wajib"}<input name="attachment" type="file" className="hidden" accept="image/jpeg,image/png" required onChange={event => setPhoto(event.target.files?.[0] || null)} /></label>
