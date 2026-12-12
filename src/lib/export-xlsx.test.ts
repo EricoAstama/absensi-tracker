@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { attendanceExportRows, createAttendanceWorkbook } from "./export-xlsx";
 import { exportDates } from "./export-period";
 import { approvedLeaveForDate, type LeaveRequest } from "./leave";
-describe("XLSX export",()=>{it("creates a readable workbook with ten columns",async()=>{const output=await createAttendanceWorkbook([{name:"User Test",date:"2026-11-05",s1:"07:20",st1:"on_time",s2:"",st2:"absent",s3:"",st3:"absent",s4:"",st4:"absent"}]);expect(output.subarray(0,2).toString()).toBe("PK");const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);const sheet=workbook.getWorksheet("Kehadiran");expect(sheet?.columnCount).toBe(10);expect(sheet?.getCell("A2").value).toBe("User Test")})});
+describe("XLSX export",()=>{it("creates a readable workbook with a department column",async()=>{const output=await createAttendanceWorkbook([{name:"User Test",department:"Mailroom",date:"2026-11-05",s1:"07:20",st1:"on_time",s2:"",st2:"absent",s3:"",st3:"absent",s4:"",st4:"absent"}]);expect(output.subarray(0,2).toString()).toBe("PK");const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);const sheet=workbook.getWorksheet("Kehadiran");expect(sheet?.columnCount).toBe(11);expect(sheet?.getCell("A2").value).toBe("User Test");expect(sheet?.getCell("B2").value).toBe("Mailroom");expect(sheet?.autoFilter).toBe("A1:K1")})});
 
 describe("period export", () => {
   it.each([ ["day", 1], ["week", 7], ["month", 30] ] as const)("writes every employee and date for %s", async (period, days) => {
@@ -24,8 +24,8 @@ describe("period export", () => {
     await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);
     const sheet = workbook.getWorksheet("Kehadiran")!;
     expect(sheet.rowCount).toBe(days * 2 + 1);
-    expect(sheet.getCell("B2").value).toBe(dates[0]);
-    expect(sheet.getCell(`B${sheet.rowCount}`).value).toBe("2026-11-19");
+    expect(sheet.getCell("C2").value).toBe(dates[0]);
+    expect(sheet.getCell(`C${sheet.rowCount}`).value).toBe("2026-11-19");
   });
 });
 
@@ -59,11 +59,13 @@ describe("approved leave in Excel", () => {
   });
   it("adds an Izin & Cuti sheet with requests in the selected period", async () => {
     const workbook = new ExcelJS.Workbook();
-    const output = await createAttendanceWorkbook([], [{ name: "A", type: "Cuti", start_date: "2026-11-18", end_date: "2026-11-20", status: "Disetujui", reason: "Liburan" }]);
+    const output = await createAttendanceWorkbook([], [{ name: "A", department: "Pusat Arsip", type: "Cuti", start_date: "2026-11-18", end_date: "2026-11-20", status: "Disetujui", reason: "Liburan" }]);
     await workbook.xlsx.load(new Uint8Array(output).buffer as ArrayBuffer);
     const sheet = workbook.getWorksheet("Izin & Cuti");
     expect(sheet?.getCell("A2").value).toBe("A");
-    expect(sheet?.getCell("B2").value).toBe("Cuti");
-    expect(sheet?.getCell("E2").value).toBe("Disetujui");
+    expect(sheet?.getCell("B2").value).toBe("Pusat Arsip");
+    expect(sheet?.getCell("C2").value).toBe("Cuti");
+    expect(sheet?.getCell("F2").value).toBe("Disetujui");
+    expect(sheet?.autoFilter).toBe("A1:G1");
   });
 });

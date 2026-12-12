@@ -5,10 +5,11 @@ import { Download } from "lucide-react";
 import { exportDates } from "@/lib/export-period";
 import { formatDate } from "@/lib/date-time";
 
-export function AttendanceExport({ endDate }: { endDate: string }) {
+export function AttendanceExport({ endDate, departments, selectedDepartment = "" }: { endDate: string; departments: string[]; selectedDepartment?: string }) {
   const id = useId();
   const [date, setDate] = useState(endDate);
   const [period, setPeriod] = useState("day");
+  const [department, setDepartment] = useState(selectedDepartment);
   let dates: string[] = [];
   try { dates = exportDates(date, period); } catch { /* Date input may be empty while editing. */ }
 
@@ -24,6 +25,12 @@ export function AttendanceExport({ endDate }: { endDate: string }) {
       </div>
       <div><label htmlFor={`${id}-date`} className="label">Tanggal akhir</label>
         <input id={`${id}-date`} name="date" type="date" required value={date} onChange={event => setDate(event.target.value)} className="field mt-1"/>
+      </div>
+      <div><label htmlFor={`${id}-department`} className="label">Departemen</label>
+        <select id={`${id}-department`} name="department" value={department} onChange={event => setDepartment(event.target.value)} className="field mt-1">
+          <option value="">Semua departemen</option>
+          {departments.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
       </div>
       <button type="submit" disabled={!dates.length} className="btn btn-primary disabled:opacity-50"><Download size={16}/>Unduh Excel</button>
     </div>

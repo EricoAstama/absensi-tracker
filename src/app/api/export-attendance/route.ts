@@ -14,6 +14,7 @@ export async function GET(request: Request) {
   if (!hasPermission(session.profile.role, "report:export")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const url = new URL(request.url);
   const date = url.searchParams.get("date") || jakartaDate();
+  const department = url.searchParams.get("department") || "";
   let dates: string[];
   try { dates = exportDates(date, url.searchParams.get("period") ?? "day"); }
   catch { return NextResponse.json({ error: "Tanggal atau periode ekspor tidak valid" }, { status: 400 }); }
@@ -21,17 +22,22 @@ export async function GET(request: Request) {
   let employees, attendances, leaves;
   try {
     [employees, attendances, leaves] = await Promise.all([
-      fetchAll((from, to) => supabase.from("profiles").select("id,full_name").eq("role", "employee").order("full_name").order("id").range(from, to)),
+      fetchAll((from, to) => {
+        const query = supabase.from("profiles").select("id,full_name,department").eq("role", "employee");
+        return (department ? query.eq("department", department) : query).order("full_name").order("id").range(from, to);
+      }),
       fetchAll((from, to) => supabase.from("attendances").select("user_id,date,slot_1_time,slot_1_status,slot_2_time,slot_2_status,slot_3_time,slot_3_status,slot_4_time,slot_4_status").gte("date", dates[0]).lte("date", date).order("date").order("user_id").range(from, to)),
       fetchAll((from, to) => supabase.from("leave_requests").select("user_id,type,status,start_date,end_date,reason").lte("start_date", date).gte("end_date", dates[0]).order("start_date").order("user_id").range(from, to)),
     ]);
   } catch {
     return NextResponse.json({ error: "Gagal mengambil laporan" }, { status: 500 });
   }
-  const rows = attendanceExportRows(employees, attendances, dates, leaves as LeaveRequest[]);
-  const names = new Map(employees.map(employee => [employee.id, employee.full_name]));
-  const leaveRows = (leaves as LeaveRequest[]).map(leave => ({
-    name: names.get(leave.user_id) || "Pekerja", type: leaveTypeLabel[leave.type],
+  const employeeIds = new Set(employees.map(employee => employee.id));
+  const filteredLeaves = (leaves as LeaveRequest[]).filter(leave => employeeIds.has(leave.user_id));
+  const rows = attendanceExportRows(employees, attendances, dates, filteredLeaves);
+  const employeeById = new Map(employees.map(employee => [employee.id, employee]));
+  const leaveRows = filteredLeaves.map(leave => ({
+    name: employeeById.get(leave.user_id)!.full_name, department: employeeById.get(leave.user_id)!.department || "Tanpa departemen", type: leaveTypeLabel[leave.type],
     start_date: leave.start_date, end_date: leave.end_date,
     status: ({ pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak" })[leave.status], reason: leave.reason,
   }));
