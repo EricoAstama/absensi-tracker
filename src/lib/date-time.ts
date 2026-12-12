@@ -25,3 +25,37 @@ export function monthRange(date = new Date()) {
   const nextMonth = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
   return { start, nextMonth };
 }
+
+function utcDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : date;
+}
+
+function addDays(value: string, days: number) {
+  const date = utcDate(value)!;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function weekRange(date = new Date()) {
+  const today = jakartaDate(date);
+  const day = utcDate(today)!.getUTCDay();
+  const start = addDays(today, -(day === 0 ? 6 : day - 1));
+  return { start, end: addDays(start, 6) };
+}
+
+export function weekRangeFromStart(value: string | undefined, now = new Date()) {
+  const current = weekRange(now);
+  const candidate = value && utcDate(value);
+  if (!candidate || candidate.getUTCDay() !== 1 || value! > current.start) return current;
+  return { start: value!, end: addDays(value!, 6) };
+}
+
+export function previousWeek(start: string) {
+  return addDays(start, -7);
+}
+
+export function nextWeek(start: string) {
+  return addDays(start, 7);
+}
