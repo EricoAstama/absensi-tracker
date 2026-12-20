@@ -46,3 +46,12 @@ describe("daily attendance summary", () => {
     expect(result.present_portion + result.leave_portion).toBeLessThanOrEqual(1);
   });
 });
+
+
+it.each([
+  ["12:30:00", false], ["12:45:59", false], ["12:45:59.999", false], ["12:46:00", true],
+] as const)("afternoon leave summary at %s respects the Slot 2 closing minute", (time, finished) => {
+  const result = calculateDailySummary({ coverage: "afternoon", attendance: tap(1), now: at(time) });
+  expect(result.needs_review).toBe(finished);
+  expect(result.review_reasons).toEqual(finished ? ["S2 belum tercatat"] : []);
+});

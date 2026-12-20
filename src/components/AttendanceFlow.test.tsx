@@ -84,17 +84,28 @@ describe("attendance window and server confirmation", () => {
     await act(async () => {
       root.render(<AttendanceFlow initialAttendance={{}} initialDate="2026-12-04" coverage="morning"/>);
     });
-    expect(host.textContent).toContain("Masuk istirahat");
+    expect(host.textContent).toContain("Masuk setelah istirahat");
   });
 
   it.each([
-    ["morning", "11:45:00", "Masuk istirahat", "11:30–14:30"],
-    ["afternoon", "12:20:00", "Keluar istirahat", "09:31–12:30"],
+    ["none", "12:30:00", "Keluar istirahat", "09:31–12:45"],
+    ["none", "12:45:59", "Keluar istirahat", "09:31–12:45"],
+    ["none", "12:46:00", "Masuk setelah istirahat", "12:46–14:30"],
+    ["morning", "11:30:00", "Masuk setelah istirahat", "11:30–14:30"],
+    ["afternoon", "12:45:59", "Keluar istirahat", "09:31–12:45"],
   ] as const)("shows the %s contextual estimate", async (coverage, time, name, window) => {
     vi.setSystemTime(at(time));
     await mount({}, coverage);
     expect(host.textContent).toContain(name);
     expect(host.textContent).toContain(window);
+  });
+
+  it("does not estimate Slot 3 for afternoon leave after 12:45:59", async () => {
+    vi.setSystemTime(at("12:46:00"));
+    await mount({}, "afternoon");
+    expect(host.textContent).toContain("Tidak ada slot aktif");
+    expect(host.textContent).toContain("05:00–12:45 WIB");
+    expect(host.textContent).not.toContain("Masuk setelah istirahat");
   });
 
   it("updates the informational closed-window estimate automatically at 05:00", async () => {
@@ -155,7 +166,7 @@ describe("attendance window and server confirmation", () => {
     rpc.mockResolvedValue({ data: { slot: 3, time: at("13:11:00").toISOString(), status: "late", late_minutes: 11 }, error: null });
     await click("Kirim presensi");
     await act(async () => { finishUpload({ ok: true, json: async () => ({ secure_url: photoUrl }) }); });
-    expect(host.textContent).toContain("Masuk istirahat");
+    expect(host.textContent).toContain("Masuk setelah istirahat");
     expect(host.textContent).toContain("Terlambat");
     expect(host.textContent).toContain("11 menit");
   });

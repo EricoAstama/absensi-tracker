@@ -24,7 +24,7 @@ const rpc = (lat = "-6.2", lng = "106.8", url = `'${photo}'`) => `public.record_
 const settings = (time = "07:30:00", user = employee) => `set local role authenticated; set local "request.jwt.claim.sub" = '${user}'; set local "test.attendance_time" = '2026-12-03T${time}+07:00';`;
 const signature = "public.record_attendance(double precision,double precision,text)";
 const policySnapshot = () => sql("select jsonb_agg(to_jsonb(p) order by policyname) from pg_policies p where schemaname = 'public' and tablename = 'attendances'");
-let originalFunction, testFunction, legacyBefore, policiesBefore;
+let originalFunction, testFunction, legacyBefore, policiesBefore, priorBreakFunction;
 
 function rejects(query, code, message) {
   assert.throws(() => sql(query), error => {
@@ -59,7 +59,10 @@ before(async () => {
       values ('${employee}', '2026-11-16', '2026-11-16T07:35:00+07:00', '${photo}', 'late');`);
   legacyBefore = sql("select to_jsonb(a) from public.attendances a where date = '2026-11-16'");
   policiesBefore = policySnapshot();
-  for (const name of files.filter(name => name >= "0015")) sql(`begin; ${readFileSync(`${root}supabase/migrations/${name}`, "utf8")} commit;`);
+  for (const name of files.filter(name => name >= "0015")) {
+    if (name.endsWith("_extend_break_slot_boundaries.sql")) priorBreakFunction = sql(`select pg_get_functiondef('${signature}'::regprocedure)`);
+    sql(`begin; ${readFileSync(`${root}supabase/migrations/${name}`, "utf8")} commit;`);
+  }
   originalFunction = sql(`select pg_get_functiondef('${signature}'::regprocedure)`);
   // Deterministic boundary tests instrument ONLY this disposable database.
   // No clock parameter, override, setting or test function ships in migrations.
@@ -72,6 +75,14 @@ before(async () => {
 }, { timeout: 60000 });
 after(() => { docker(["rm", "-f", container]); });
 beforeEach(() => { sql("delete from public.attendances where date <> '2026-11-16'; delete from public.leave_requests;"); });
+
+test("break migration changes only the three minute bounds of the existing RPC", () => {
+  assert.ok(priorBreakFunction);
+  assert.equal(originalFunction, priorBreakFunction
+    .replace("v_minutes > 750", "v_minutes > 765")
+    .replace("between 571 and 750", "between 571 and 765")
+    .replace("v_minutes <= 735", "v_minutes <= 765"));
+});
 
 test("migration preserves every historical attendance value and RLS policy", () => {
   assert.equal(sql("select to_jsonb(a) from public.attendances a where date = '2026-11-16'"), legacyBefore);
@@ -91,7 +102,9 @@ for (const [time, slot, status, late] of [
   ["07:45:59", 1, "late", 15], ["09:30:59.999999", 1, "late", 120],
   ["09:31:00", 2, "early_out", 0], ["11:59:59.999999", 2, "early_out", 0],
   ["12:00:00", 2, "on_time", 0], ["12:15:59.999999", 2, "on_time", 0],
-  ["12:16:00", 3, "on_time", 0], ["13:00:00", 3, "on_time", 0],
+  ["12:16:00", 2, "on_time", 0], ["12:30:00", 2, "on_time", 0],
+  ["12:45:59", 2, "on_time", 0], ["12:45:59.999999", 2, "on_time", 0],
+  ["12:46:00", 3, "on_time", 0], ["13:00:00", 3, "on_time", 0],
   ["13:10:59.999999", 3, "on_time", 0], ["13:11:00", 3, "late", 11],
   ["13:25:59", 3, "late", 25], ["14:30:59.999999", 3, "late", 90],
   ["14:31:00", 4, "early_out", 0], ["16:29:59.999999", 4, "early_out", 0],
@@ -222,7 +235,7 @@ const halfLeave = (session, status = "approved") => `insert into public.leave_re
   values ('${employee}','leave','2026-12-03','2026-12-03','Family appointment','${photo}','${status}','half_day','${session}')`;
 for (const [session, time, slot] of [
   ["morning","11:29:59",null], ["morning","11:30:00",3], ["morning","11:45:00",3],
-  ["afternoon","12:20:00",2], ["afternoon","12:30:59",2], ["afternoon","12:31:00",null],
+  ["afternoon","12:20:00",2], ["afternoon","12:45:59",2], ["afternoon","12:46:00",null],
 ]) {
   test(`${session} leave at ${time} resolves to ${slot}`, () => {
     sql(halfLeave(session));
