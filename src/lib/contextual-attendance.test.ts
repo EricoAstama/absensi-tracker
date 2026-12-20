@@ -8,8 +8,8 @@ test("half-day windows include their final minute and keep original targets", ()
   expect(getActiveSlot(at("11:30:00"), "morning")).toBe(3);
   expect(getActiveSlot(at("11:45:00"), "morning")).toBe(3);
   expect(getActiveSlot(at("12:20:00"), "afternoon")).toBe(2);
-  expect(getActiveSlot(at("12:30:59"), "afternoon")).toBe(2);
-  expect(getActiveSlot(at("12:31:00"), "afternoon")).toBeNull();
+  expect(getActiveSlot(at("12:45:59"), "afternoon")).toBe(2);
+  expect(getActiveSlot(at("12:46:00"), "afternoon")).toBeNull();
   expect(getDaySlots("morning").filter(s => !s.exempt).map(s => s.target)).toEqual(["13:00","16:30"]);
 });
 test("both approved halves cover the day and other statuses do not exempt slots", () => {

@@ -7,23 +7,22 @@ export type SlotStatus = "on_time" | "late" | "early_out" | "early_break" | "ove
 
 export const slots = [
   { id: 1, name: "Masuk pagi", target: "07:30", window: "05:00–09:30", icon: "sunrise" },
-  { id: 2, name: "Keluar istirahat", target: "12:00", window: "09:31–12:15", icon: "coffee" },
-  { id: 3, name: "Masuk istirahat", target: "13:00", window: "12:16–14:30", icon: "door" },
+  { id: 2, name: "Keluar istirahat", target: "12:00", window: "09:31–12:45", icon: "coffee" },
+  { id: 3, name: "Masuk setelah istirahat", target: "13:00", window: "12:46–14:30", icon: "door" },
   { id: 4, name: "Pulang kerja", target: "16:30", window: "14:31–23:59", icon: "sunset" },
 ] as const;
 
-const normalWindows = [[300,570], [571,735], [736,870], [871,1439]] as const;
+const normalWindows = [[300,570], [571,765], [766,870], [871,1439]] as const;
 
 export function getDaySlots(coverage: LeaveCoverage = "none") {
   return slots.map((slot, index) => {
     const [start, end] = normalWindows[index];
     const morningLeaveStart = coverage === "morning" && slot.id === 3;
-    const afternoonLeaveEnd = coverage === "afternoon" && slot.id === 2;
     return {
       ...slot,
       start: morningLeaveStart ? 690 : start,
-      end: afternoonLeaveEnd ? 750 : end,
-      window: morningLeaveStart ? "11:30–14:30" : afternoonLeaveEnd ? "09:31–12:30" : slot.window,
+      end,
+      window: morningLeaveStart ? "11:30–14:30" : slot.window,
       exempt: coverage === "full_day" || (coverage === "morning" && slot.id <= 2)
         || (coverage === "afternoon" && slot.id >= 3),
     };
